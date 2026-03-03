@@ -1,0 +1,266 @@
+package com.example.gamerule;
+
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.client.gui.widget.TextFieldWidget;
+import net.minecraft.text.Text;
+import net.minecraft.world.GameRules;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+public class GameRuleScreen extends Screen {
+    private final Screen parent;
+    private GameRuleListWidget listWidget;
+    private final List<GameRuleEntry> gameRuleEntries = new ArrayList<>();
+    private final List<GameRuleEntry> filteredEntries = new ArrayList<>();
+    private TextFieldWidget searchField;
+    private String lastSearch = "";
+    private boolean isServerWorld = false;
+
+    public GameRuleScreen() {
+        this(null);
+    }
+
+    public GameRuleScreen(Screen parent) {
+        super(Text.translatable("screen.gamerule-menu.title"));
+        this.parent = parent;
+    }
+
+    @Override
+    protected void init() {
+        super.init();
+
+        // Clear previous entries
+        gameRuleEntries.clear();
+        filteredEntries.clear();
+
+        // Check if we're in singleplayer or multiplayer
+        if (client != null) {
+            isServerWorld = client.getServer() == null;
+
+            if (!isServerWorld) {
+                // Singleplayer: directly access game rules
+                GameRules gameRules = client.getServer().getGameRules();
+                loadGameRulesDirectly(gameRules);
+
+                // Initially show all entries
+                filteredEntries.addAll(gameRuleEntries);
+
+                // Create search field
+                searchField = new TextFieldWidget(
+                        this.textRenderer,
+                        this.width / 2 - 150,
+                        40,
+                        300,
+                        20,
+                        Text.literal("Search")
+                );
+                searchField.setPlaceholder(Text.literal("Search gamerules..."));
+                searchField.setChangedListener(this::onSearchChanged);
+                this.addSelectableChild(searchField);
+                this.setInitialFocus(searchField);
+
+                // PERBAIKAN: Tingkatkan itemHeight dari 36 menjadi 50
+                // Ini memberikan lebih banyak ruang untuk teks
+                listWidget = new GameRuleListWidget(
+                        this.client,
+                        this.width,
+                        this.height - 100,
+                        68,
+                        50,  // CHANGED: dari 36 ke 50 untuk lebih banyak space
+                        filteredEntries
+                );
+                this.addSelectableChild(listWidget);
+
+                // Debug log
+                GameRuleMod.LOGGER.info("=== DEBUG INFO ===");
+                GameRuleMod.LOGGER.info("Total gamerules loaded: {}", gameRuleEntries.size());
+                GameRuleMod.LOGGER.info("Filtered entries: {}", filteredEntries.size());
+                GameRuleMod.LOGGER.info("List widget height: {}", this.height - 100);
+                GameRuleMod.LOGGER.info("Item height: 50");
+            }
+        }
+
+        // Done button (centered)
+        this.addDrawableChild(ButtonWidget.builder(
+                Text.translatable("gui.done"),
+                button -> this.close()
+        ).dimensions(this.width / 2 - 100, this.height - 28, 200, 20).build());
+    }
+
+    private void loadGameRulesDirectly(GameRules gameRules) {
+        gameRules.accept(new GameRules.Visitor() {
+            @Override
+            public <T extends GameRules.Rule<T>> void visit(GameRules.Key<T> key, GameRules.Type<T> type) {
+                T rule = gameRules.get(key);
+                gameRuleEntries.add(new GameRuleEntry(key, rule, type));
+                // Debug log untuk setiap gamerule
+                GameRuleMod.LOGGER.info("Loaded gamerule: {} = {}", key.getName(), rule.toString());
+            }
+        });
+        GameRuleMod.LOGGER.info("Total {} gamerules loaded", gameRuleEntries.size());
+    }
+
+    private void onSearchChanged(String search) {
+        lastSearch = search;
+        filterEntries(search);
+    }
+
+    private void filterEntries(String search) {
+        filteredEntries.clear();
+
+        if (search.isEmpty()) {
+            filteredEntries.addAll(gameRuleEntries);
+        } else {
+            String lowerSearch = search.toLowerCase(Locale.ROOT);
+            for (GameRuleEntry entry : gameRuleEntries) {
+                String name = entry.getName().toLowerCase(Locale.ROOT);
+                String formatted = formatGameRuleName(entry.getName()).toLowerCase(Locale.ROOT);
+
+                if (name.contains(lowerSearch) || formatted.contains(lowerSearch)) {
+                    filteredEntries.add(entry);
+                }
+            }
+        }
+
+        // Recreate list widget with filtered entries
+        if (listWidget != null) {
+            this.remove(listWidget);
+
+            // PERBAIKAN: Gunakan itemHeight yang sama (50)
+            listWidget = new GameRuleListWidget(
+                    this.client,
+                    this.width,
+                    this.height - 100,
+                    68,
+                    50,  // CHANGED: konsisten dengan itemHeight
+                    filteredEntries
+            );
+            this.addSelectableChild(listWidget);
+
+            // Re-focus search field
+            this.setFocused(searchField);
+        }
+    }
+
+    private String formatGameRuleName(String name) {
+        String formatted = name.replaceAll("([A-Z])", " $1")
+                .replaceAll("_", " ")
+                .trim();
+        return formatted.substring(0, 1).toUpperCase() + formatted.substring(1);
+    }
+
+    @Override
+    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+        // Render background
+        this.renderBackground(context, mouseX, mouseY, delta);
+
+        // Show error message if on server
+        if (isServerWorld) {
+            // Draw error background
+            context.fill(this.width / 2 - 150, this.height / 2 - 80,
+                    this.width / 2 + 150, this.height / 2 + 80, 0xDD000000);
+
+            context.drawCenteredTextWithShadow(
+                    this.textRenderer,
+                    "This mod only works in Singleplayer",
+                    this.width / 2,
+                    this.height / 2,
+                    0xFF5555
+            );
+        } else {
+            // Normal rendering for singleplayer
+            if (listWidget != null) {
+                listWidget.render(context, mouseX, mouseY, delta);
+            }
+
+            // Render title - BRIGHT WHITE
+            context.drawCenteredTextWithShadow(
+                    this.textRenderer,
+                    this.title,
+                    this.width / 2,
+                    12,
+                    0xFFFFFF
+            );
+
+            // Render result count
+            if (!lastSearch.isEmpty()) {
+                String resultText = filteredEntries.size() + " results";
+                context.drawTextWithShadow(
+                        this.textRenderer,
+                        resultText,
+                        this.width / 2 - 150,
+                        28,
+                        0xAAAAAA
+                );
+            }
+
+            // Show total count - DEBUG INFO
+            String countText = "Total: " + gameRuleEntries.size() + " gamerules";
+            context.drawTextWithShadow(
+                    this.textRenderer,
+                    countText,
+                    this.width / 2 + 155 - client.textRenderer.getWidth(countText),
+                    28,
+                    0xFFFFFF
+            );
+
+            // Render search field
+            if (searchField != null) {
+                searchField.render(context, mouseX, mouseY, delta);
+            }
+        }
+
+        // Render widgets (buttons)
+        super.render(context, mouseX, mouseY, delta);
+    }
+
+    @Override
+    public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
+        context.fillGradient(0, 0, this.width, this.height, 0xC0101010, 0xD0101010);
+    }
+
+    @Override
+    public void close() {
+        if (this.client != null) {
+            this.client.setScreen(parent);
+        }
+    }
+
+    @Override
+    public boolean shouldPause() {
+        return false;
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (!isServerWorld && searchField != null && searchField.mouseClicked(mouseX, mouseY, button)) {
+            this.setFocused(searchField);
+            return true;
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (!isServerWorld && searchField != null && searchField.isFocused()) {
+            if (searchField.keyPressed(keyCode, scanCode, modifiers)) {
+                return true;
+            }
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    public boolean charTyped(char chr, int modifiers) {
+        if (!isServerWorld && searchField != null && searchField.isFocused()) {
+            if (searchField.charTyped(chr, modifiers)) {
+                return true;
+            }
+        }
+        return super.charTyped(chr, modifiers);
+    }
+}

@@ -1,9 +1,9 @@
 {
 	"schemaVersion": 1,
-	"id": "craftable-items",
-	"version": "1.0.1",
-	"name": "Craftable Items",
-	"description": "Make uncraftable items Craftable",
+	"id": "gamerule-menu",
+	"version": "${version}",
+	"name": "Gamerule Menu In Game",
+	"description": "Allows you to change gamerule in game with menu.",
 	"authors": [
 		"BadutZY"
 	],
@@ -11,26 +11,26 @@
 		"homepage": "https://modrinth.com/user/BadutZY"
 	},
 	"license": "MIT",
-	"icon": "assets/craftable/icon.png",
+	"icon": "assets/gamerule-menu/icon.png",
 	"environment": "*",
 	"entrypoints": {
 		"main": [
-			"com.example.craftable.CraftableItems"
+			"com.example.gamerule.GameRuleMod"
 		],
-		"fabric-datagen": [
-			"com.example.craftable.CraftableItemsDataGenerator"
+		"client": [
+			"com.example.gamerule.GameRuleMenuClient"
 		]
 	},
 	"mixins": [
-		"craftable.mixins.json"
+		"gamerule.mixins.json"
 	],
 	"depends": {
 		"fabricloader": ">=0.16.10",
-		"minecraft": "~1.21.4",
+		"minecraft": "~1.21.6",
 		"java": ">=21",
 		"fabric-api": "*"
 	},
 	"suggests": {
-		"another-mod": "*"
+		"modmenu": "*"
 	}
 }
